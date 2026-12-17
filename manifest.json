@@ -1,0 +1,12 @@
+[
+  {
+    "guid": "00f007bb-3e0e-4c7b-a3b1-b7f1dd19e0c0",
+    "name": "Organizr SSO",
+    "description": "Signs Jellyfin web in with the session Organizr created, including when Jellyfin is on a different subdomain. Organizr sets a jellyfin_credentials cookie on your parent domain; this plugin serves a small bridge script from /web/ and adds it to Jellyfin web's index.html (in memory, no files are changed) so the cookie is copied into Jellyfin web's local storage. Requires Organizr with Jellyfin SSO enabled and a shared parent domain.",
+    "overview": "Sign in to Jellyfin web with your Organizr session",
+    "owner": "joshlove007",
+    "category": "General",
+    "imageUrl": "",
+    "versions": []
+  }
+]
