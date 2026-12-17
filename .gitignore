@@ -1,0 +1,20 @@
+## Build output
+bin/
+obj/
+artifacts/
+out/
+publish/
+*.zip
+
+## IDEs and editors
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userprefs
+*.DotSettings.user
+
+## OS
+.DS_Store
+Thumbs.db

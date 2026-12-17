@@ -1,0 +1,183 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish, e.g. v1.0.0.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+# Releases update the shared manifest branch, so never run two at once.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PROJECT: src/Jellyfin.Plugin.OrganizrSso/Jellyfin.Plugin.OrganizrSso.csproj
+  DLL: Jellyfin.Plugin.OrganizrSso.dll
+  PLUGIN_GUID: 00f007bb-3e0e-4c7b-a3b1-b7f1dd19e0c0
+  MANIFEST_BRANCH: manifest
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Resolve version and changelog
+        run: |
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag '$TAG' must look like v1.2.3.4"
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+          # Use the annotated tag message as the changelog, if there is one.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          CHANGELOG=""
+          if [ "$(git cat-file -t "$TAG")" = "tag" ]; then
+            CHANGELOG="$(git tag -l --format='%(contents)' "$TAG" | sed -e '/-----BEGIN PGP SIGNATURE-----/,$d' -e 's/[[:space:]]*$//')"
+          fi
+          if [ -z "$CHANGELOG" ]; then
+            CHANGELOG="Organizr SSO $VERSION."
+          fi
+          printf '%s\n' "$CHANGELOG" > changelog.txt
+          cat changelog.txt
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      - name: Build and package
+        run: |
+          mkdir -p dist
+          : > packages.tsv
+          for entry in "10.11:10.11.0.0" "12:12.0.0.0"; do
+            line="${entry%%:*}"
+            abi="${entry#*:}"
+            # The lines target different frameworks, so start each build from a clean slate.
+            rm -rf src/Jellyfin.Plugin.OrganizrSso/bin src/Jellyfin.Plugin.OrganizrSso/obj
+            dotnet build "$PROJECT" \
+              --configuration Release \
+              -p:JellyfinLine="$line" \
+              -p:Version="$VERSION" \
+              -p:AssemblyVersion="$VERSION" \
+              -p:FileVersion="$VERSION" \
+              --output "out/$line"
+            zip_name="organizr-sso_${VERSION}_jellyfin-${line}.zip"
+            zip -j -X "dist/$zip_name" "out/$line/$DLL"
+            checksum="$(md5sum "dist/$zip_name" | cut -d' ' -f1)"
+            printf '%s\t%s\t%s\t%s\n' "$line" "$abi" "$zip_name" "$checksum" >> packages.tsv
+          done
+          for zip_file in dist/*.zip; do unzip -l "$zip_file"; done
+          cat packages.tsv
+
+      - name: Create GitHub release
+        run: |
+          MANIFEST_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${MANIFEST_BRANCH}/manifest.json"
+          {
+            cat changelog.txt
+            echo
+            echo "## Downloads"
+            echo
+            echo "| Jellyfin | targetAbi | File | MD5 |"
+            echo "| --- | --- | --- | --- |"
+            while IFS=$'\t' read -r line abi zip_name checksum; do
+              echo "| $line | $abi | \`$zip_name\` | \`$checksum\` |"
+            done < packages.tsv
+            echo
+            echo "## Install"
+            echo
+            echo "In Jellyfin, open **Dashboard > Plugins > Repositories**, add this repository URL, then install **Organizr SSO** from the catalog and restart Jellyfin:"
+            echo
+            echo "    $MANIFEST_URL"
+            echo
+            echo "Or extract the zip that matches your Jellyfin version into \`<jellyfin config>/plugins/Organizr SSO_${VERSION}/\` and restart Jellyfin."
+          } > notes.md
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" dist/*.zip --verify-tag --title "Organizr SSO $VERSION" --notes-file notes.md
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.MANIFEST_BRANCH }}
+          path: manifest-branch
+
+      - name: Update manifest
+        run: |
+          TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          export TIMESTAMP
+          python3 - <<'PY'
+          import json, os
+
+          version = os.environ["VERSION"]
+          tag = os.environ["TAG"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          guid = os.environ["PLUGIN_GUID"]
+          with open("changelog.txt", encoding="utf-8") as f:
+              changelog = f.read().strip()
+
+          new = []
+          with open("packages.tsv", encoding="utf-8") as f:
+              for row in f:
+                  line, abi, zip_name, checksum = row.rstrip("\n").split("\t")
+                  new.append({
+                      "version": version,
+                      "changelog": changelog,
+                      "targetAbi": abi,
+                      "sourceUrl": f"https://github.com/{repo}/releases/download/{tag}/{zip_name}",
+                      "checksum": checksum,
+                      "timestamp": os.environ["TIMESTAMP"],
+                  })
+
+          path = "manifest-branch/manifest.json"
+          with open(path, encoding="utf-8") as f:
+              manifest = json.load(f)
+          plugin = next((p for p in manifest if p.get("guid") == guid), None)
+          if plugin is None:
+              raise SystemExit(f"Plugin {guid} is missing from {path}")
+
+          replaced = {(v["version"], v["targetAbi"]) for v in new}
+          versions = new + [v for v in plugin.get("versions", []) if (v["version"], v["targetAbi"]) not in replaced]
+
+          def parts(value):
+              return tuple(int(p) for p in value.split("."))
+
+          versions.sort(key=lambda v: (parts(v["version"]), parts(v["targetAbi"])), reverse=True)
+          plugin["versions"] = versions
+
+          with open(path, "w", encoding="utf-8", newline="\n") as f:
+              json.dump(manifest, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
+
+          cd manifest-branch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Manifest already up to date."
+          else
+            git commit -m "Add $VERSION to manifest"
+            git push origin "HEAD:$MANIFEST_BRANCH"
+          fi
+          cat manifest.json

@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (Jellyfin ${{ matrix.line }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        line: ['10.11', '12']
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            9.0.x
+            10.0.x
+
+      - name: Build
+        run: >
+          dotnet build src/Jellyfin.Plugin.OrganizrSso/Jellyfin.Plugin.OrganizrSso.csproj
+          --configuration Release
+          -p:JellyfinLine=${{ matrix.line }}
+          --output out/${{ matrix.line }}
+
+      - name: Check output
+        run: test -f "out/${{ matrix.line }}/Jellyfin.Plugin.OrganizrSso.dll"

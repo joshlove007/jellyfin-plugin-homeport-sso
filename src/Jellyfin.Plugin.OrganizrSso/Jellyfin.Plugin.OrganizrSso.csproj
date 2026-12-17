@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Build for a Jellyfin line with -p:JellyfinLine=10.11 (default) or -p:JellyfinLine=12 -->
+  <PropertyGroup>
+    <JellyfinLine Condition="'$(JellyfinLine)' == ''">10.11</JellyfinLine>
+    <JellyfinVersion Condition="'$(JellyfinLine)' == '10.11'">10.11.8</JellyfinVersion>
+    <JellyfinVersion Condition="'$(JellyfinLine)' == '12'">12.0.0</JellyfinVersion>
+    <TargetFramework Condition="'$(JellyfinLine)' == '10.11'">net9.0</TargetFramework>
+    <TargetFramework Condition="'$(JellyfinLine)' == '12'">net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <RootNamespace>Jellyfin.Plugin.OrganizrSso</RootNamespace>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Jellyfin.Controller" Version="$(JellyfinVersion)" ExcludeAssets="runtime" />
+    <PackageReference Include="Jellyfin.Model" Version="$(JellyfinVersion)" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Web\organizr-sso-bridge.js" LogicalName="organizr-sso-bridge.js" />
+  </ItemGroup>
+
+</Project>
