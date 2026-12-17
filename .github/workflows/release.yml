@@ -32,7 +32,7 @@ jobs:
       TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
 
@@ -57,7 +57,7 @@ jobs:
           printf '%s\n' "$CHANGELOG" > changelog.txt
           cat changelog.txt
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             9.0.x
@@ -117,7 +117,7 @@ jobs:
             gh release create "$TAG" dist/*.zip --verify-tag --title "Organizr SSO $VERSION" --notes-file notes.md
           fi
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.MANIFEST_BRANCH }}
           path: manifest-branch
