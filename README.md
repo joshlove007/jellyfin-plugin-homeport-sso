@@ -61,14 +61,14 @@ Jellyfin installs the build that matches your server version and offers updates 
    - `homeport-sso_<version>_jellyfin-12.zip` for Jellyfin 12
 
    Releases before 1.1.0.0 named them `organizr-sso_<version>_jellyfin-<line>.zip`.
-2. Extract `Jellyfin.Plugin.OrganizrSso.dll` into a new folder in Jellyfin's plugin directory, for example `<jellyfin config>/plugins/HomePort SSO_1.1.0.0/`. The plugin directory is `/config/plugins` in the official Docker image. If an older version sits in another folder (such as `Organizr SSO_1.0.0.0`), delete that folder first.
+2. Extract `Jellyfin.Plugin.OrganizrSso.dll` into a new folder in Jellyfin's plugin directory, for example `<jellyfin config>/plugins/HomePort SSO_1.1.1.0/`. The plugin directory is `/config/plugins` in the official Docker image. If an older version sits in another folder (such as `Organizr SSO_1.0.0.0`), delete that folder first.
 3. Restart Jellyfin.
 
 ## Moving from Organizr SSO
 
 - **Repository URL.** In **Dashboard > Plugins > Repositories**, replace `https://raw.githubusercontent.com/joshlove007/jellyfin-plugin-organizr-sso/manifest/manifest.json` with the new URL above. GitHub redirects the old URL for now, but don't rely on it.
 - **Update.** Jellyfin matches updates by the plugin's ID, which hasn't changed, so the update shows up under **Dashboard > Plugins** like any other. Restart Jellyfin afterwards.
-- **Old folder.** Jellyfin names plugin folders `<Name>_<version>`, so the update goes into `HomePort SSO_1.1.0.0` and Jellyfin marks `Organizr SSO_1.0.0.0` as superseded. It isn't loaded any more, but Jellyfin only cleans up old folders of a plugin with the same name, so it stays on disk. You can delete it once the new version is running.
+- **Old folder.** Jellyfin names plugin folders `<Name>_<version>`, so the update goes into `HomePort SSO_<version>` (for example `HomePort SSO_1.1.1.0`) and Jellyfin marks `Organizr SSO_1.0.0.0` as superseded. It isn't loaded any more, but Jellyfin only cleans up old folders of a plugin with the same name, so it stays on disk. You can delete it once the new version is running.
 
 ## Verify
 
