@@ -30,6 +30,17 @@ public class BridgeMiddleware
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
+    // An HTML comment; one that is never closed runs to the end of the page, as in a browser.
+    private static readonly Regex _comment = new(
+        @"<!--.*?(?:-->|$)",
+        RegexOptions.Singleline | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    private static readonly Regex _headTag = new(
+        @"<head(?:\s[^>]*)?>",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     private static readonly Lazy<byte[]> _script = new(LoadScript);
 
     private readonly RequestDelegate _next;
@@ -130,8 +141,8 @@ public class BridgeMiddleware
     /// Adds the bridge script tag right after the opening head tag. The tag carries this server's Id, so the
     /// script only applies a session that was made for this server. A tag already in the page that loads the
     /// copy this plugin serves (older instructions had people add it to index.html by hand) gets the Id added in
-    /// place instead, so the script still runs once. Tags loading some other copy, from another host or another
-    /// folder, are left alone and the plugin's own tag is added as well.
+    /// place instead, so the script still runs once. Tags loading some other copy (another scheme, host or path)
+    /// and tags inside HTML comments are left alone, and the plugin's own tag is added as well.
     /// </summary>
     /// <param name="html">The page.</param>
     /// <param name="serverId">This server's Id, as /System/Info/Public reports it.</param>
@@ -140,10 +151,12 @@ public class BridgeMiddleware
     public static string? Inject(string html, string serverId, Uri page)
     {
         var idAttribute = " data-server-id=\"" + WebUtility.HtmlEncode(serverId) + "\"";
+        var bridge = new Uri(page, ScriptName);
+        var comments = _comment.Matches(html);
         var found = false;
         html = _scriptTag.Replace(html, tag =>
         {
-            if (!LoadsServedBridge(tag.Value, page))
+            if (InComment(tag.Index, comments) || !LoadsBridge(tag.Value, page, bridge))
             {
                 return tag.Value;
             }
@@ -158,16 +171,25 @@ public class BridgeMiddleware
             return html;
         }
 
-        var start = html.IndexOf("<head", StringComparison.OrdinalIgnoreCase);
-        var end = start < 0 ? -1 : html.IndexOf('>', start);
-        return end < 0 ? null : html.Insert(end + 1, "<script " + ScriptSource + idAttribute + "></script>");
+        // The page is unchanged when no tag was found, so the comment positions still hold.
+        Match? head = null;
+        for (var match = _headTag.Match(html); match.Success; match = match.NextMatch())
+        {
+            if (!InComment(match.Index, comments))
+            {
+                head = match;
+                break;
+            }
+        }
+
+        return head is null ? null : html.Insert(head.Index + head.Length, "<script " + ScriptSource + idAttribute + "></script>");
     }
 
     /// <summary>
-    /// Whether a script start tag loads the bridge this middleware serves: its src resolves, against the page, to
-    /// the page's own host and a path ending in /web/organizr-sso-bridge.js.
+    /// Whether a script start tag loads the copy of the bridge this middleware serves for this page: its src,
+    /// resolved against the page, has the same scheme, host and path as <paramref name="bridge"/>.
     /// </summary>
-    private static bool LoadsServedBridge(string tag, Uri page)
+    private static bool LoadsBridge(string tag, Uri page, Uri bridge)
     {
         var src = _srcAttribute.Match(tag);
         if (!src.Success)
@@ -177,8 +199,22 @@ public class BridgeMiddleware
 
         var value = WebUtility.HtmlDecode(src.Groups["value"].Value).Trim();
         return Uri.TryCreate(page, value, out var resolved)
-            && string.Equals(resolved.Authority, page.Authority, StringComparison.OrdinalIgnoreCase)
-            && resolved.AbsolutePath.EndsWith("/web/" + ScriptName, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(resolved.Scheme, bridge.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(resolved.Authority, bridge.Authority, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(resolved.AbsolutePath, bridge.AbsolutePath, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool InComment(int index, MatchCollection comments)
+    {
+        foreach (Match comment in comments)
+        {
+            if (index >= comment.Index && index < comment.Index + comment.Length)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
