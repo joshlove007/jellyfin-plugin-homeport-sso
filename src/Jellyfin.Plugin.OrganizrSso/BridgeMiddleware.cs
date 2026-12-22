@@ -3,6 +3,7 @@ using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Http;
@@ -18,6 +19,12 @@ public class BridgeMiddleware
 {
     private const string ScriptName = "organizr-sso-bridge.js";
     private const string ScriptSource = "src=\"" + ScriptName + "\"";
+
+    // A <script> start tag that loads the bridge, however its src is written.
+    private static readonly Regex _existingTag = new(
+        @"<script\b[^>]*organizr-sso-bridge\.js[^>]*>",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
 
     private static readonly Lazy<byte[]> _script = new(LoadScript);
 
@@ -117,22 +124,26 @@ public class BridgeMiddleware
 
     /// <summary>
     /// Adds the bridge script tag right after the opening head tag. The tag carries this server's Id, so the
-    /// script only applies a session that was made for this server.
+    /// script only applies a session that was made for this server. A bridge tag already in the page (older
+    /// instructions had people add it to index.html by hand) gets the Id added in place instead, so the script
+    /// still runs once.
     /// </summary>
     /// <param name="html">The page.</param>
     /// <param name="serverId">This server's Id, as /System/Info/Public reports it.</param>
     /// <returns>The page with the script tag, or null when there's no head tag.</returns>
     public static string? Inject(string html, string serverId)
     {
-        if (html.Contains(ScriptSource, StringComparison.Ordinal))
+        var idAttribute = " data-server-id=\"" + WebUtility.HtmlEncode(serverId) + "\"";
+        if (_existingTag.IsMatch(html))
         {
-            return html;
+            return _existingTag.Replace(html, tag => tag.Value.Contains("data-server-id=", StringComparison.OrdinalIgnoreCase)
+                ? tag.Value
+                : tag.Value.Insert("<script".Length, idAttribute));
         }
 
         var start = html.IndexOf("<head", StringComparison.OrdinalIgnoreCase);
         var end = start < 0 ? -1 : html.IndexOf('>', start);
-        var tag = "<script " + ScriptSource + " data-server-id=\"" + WebUtility.HtmlEncode(serverId) + "\"></script>";
-        return end < 0 ? null : html.Insert(end + 1, tag);
+        return end < 0 ? null : html.Insert(end + 1, "<script " + ScriptSource + idAttribute + "></script>");
     }
 
     private static bool IsIndexPage(string path)

@@ -20,8 +20,19 @@
 	var RELOAD_FLAG = 'organizr_sso_reloaded';
 	var REAPPLY_FLAG = 'organizr_sso_reapplied';
 
-	var script = document.currentScript || document.querySelector('script[data-server-id]');
+	// The plugin puts this server's Id on the bridge tag. Fall back to any tag carrying it, in case this copy was
+	// loaded some other way.
+	var script = document.currentScript;
 	var serverId = script ? script.getAttribute('data-server-id') : null;
+	if (!serverId) {
+		var tagged = document.querySelector('script[data-server-id]');
+		serverId = tagged ? tagged.getAttribute('data-server-id') : null;
+	}
+	// Without it no session is ever applied; say so once, even if the script is on the page twice.
+	if (!serverId && window.console && !window.homePortSsoWarned) {
+		window.homePortSsoWarned = true;
+		console.warn('HomePort SSO bridge: no data-server-id on the script tag, so no session is applied. Is the HomePort SSO plugin installed and active?');
+	}
 
 	function readCookie(name) {
 		var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
