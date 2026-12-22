@@ -146,6 +146,15 @@
 		if (marker && marker.token === incoming.AccessToken) {
 			// Handed over to this address before: respect any manual sign-out or account switch since then.
 			if (sameText(marker.address, address)) {
+				// A hand-off by 1.1.0.0 left RemoteAddress as it was, so Jellyfin web may still open or retry an old
+				// address. Point just that address here while the entry still holds this server's session.
+				if (target && sameId(target.Id, serverId) && target.AccessToken === incoming.AccessToken
+					&& !sameText(target.RemoteAddress, address)) {
+					target.RemoteAddress = address;
+					stored.Servers = servers;
+					localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(stored));
+					reloadOnce();
+				}
 				return;
 			}
 			// A bare-token marker comes from a bridge before 1.1.0.0, which stored the portal's Jellyfin URL. Under
