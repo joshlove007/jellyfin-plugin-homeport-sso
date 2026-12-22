@@ -13,8 +13,8 @@
     <!-- The plugin is called HomePort SSO now, but the DLL keeps its first name so an update replaces the same file -->
     <AssemblyName>Jellyfin.Plugin.OrganizrSso</AssemblyName>
     <RootNamespace>Jellyfin.Plugin.OrganizrSso</RootNamespace>
-    <AssemblyVersion>1.1.0.0</AssemblyVersion>
-    <FileVersion>1.1.0.0</FileVersion>
+    <AssemblyVersion>1.1.1.0</AssemblyVersion>
+    <FileVersion>1.1.1.0</FileVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>

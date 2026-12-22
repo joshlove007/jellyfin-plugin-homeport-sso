@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1.0 (2026-12-22)
 
 - Fixed: when the bridge hands the session to an entry Jellyfin web last reached through its `RemoteAddress`, it now points that address at this host too, not only `ManualAddress` and `LocalAddress`. Before, Jellyfin web could keep using an old remote address, for example the portal's Jellyfin URL or a host name Jellyfin no longer sits behind, because it opens a saved server at the address of the mode it last connected with and also retries that address when it reconnects.
 
