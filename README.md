@@ -11,8 +11,8 @@ When you sign in to HomePort (or Organizr) with Jellyfin SSO enabled, the portal
 This plugin bridges that gap:
 
 - It serves a small script at `/web/organizr-sso-bridge.js`.
-- It adds `<script src="organizr-sso-bridge.js"></script>` right after `<head>` in Jellyfin web's `index.html`.
-- On page load, the script copies the `jellyfin_credentials` cookie into Jellyfin web's `localStorage`, so Jellyfin opens already signed in.
+- It adds `<script src="organizr-sso-bridge.js" data-server-id="<this server's Id>"></script>` right after `<head>` in Jellyfin web's `index.html`.
+- On page load, the script copies the `jellyfin_credentials` cookie into Jellyfin web's `localStorage`, so Jellyfin opens already signed in. It only does so when the cookie's server Id is this server's, so a second Jellyfin under the same parent domain never gets another server's session. The session is stored under the address Jellyfin web uses for this server: the page URL up to `/web`, including any base URL.
 
 The page is changed in memory as it is served. The plugin doesn't write any files, so it works with read-only web directories (for example in Docker images).
 
@@ -73,7 +73,7 @@ Jellyfin installs the build that matches your server version and offers updates 
 ## Verify
 
 1. **Dashboard > Plugins** lists **HomePort SSO** as **Active**.
-2. View the source of `https://jellyfin.example.com/web/`: it contains `<script src="organizr-sso-bridge.js"></script>` right after `<head>`.
+2. View the source of `https://jellyfin.example.com/web/`: it contains `<script src="organizr-sso-bridge.js" data-server-id="..."></script>` right after `<head>`, with the same Id as `https://jellyfin.example.com/System/Info/Public`.
 3. `https://jellyfin.example.com/web/organizr-sso-bridge.js` returns the script.
 4. Sign in to HomePort (or Organizr), then open Jellyfin in the same browser. You should be signed in without a login prompt.
 

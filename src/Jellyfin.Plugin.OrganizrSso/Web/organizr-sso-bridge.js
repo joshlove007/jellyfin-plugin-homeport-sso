@@ -1,11 +1,11 @@
 /*
  * HomePort (or Organizr) -> Jellyfin SSO bridge.
  *
- * The plugin serves this script and adds it to Jellyfin web's index.html. HomePort and Organizr
- * set a `jellyfin_credentials` cookie on the parent domain (e.g. .example.com) when you sign in,
- * but Jellyfin web reads its session from localStorage, which is per-origin. This copies
- * the cookie into Jellyfin's localStorage so jellyfin.example.com picks up the session
- * that homepage.example.com created.
+ * The plugin serves this script and adds it to Jellyfin web's index.html, with this server's Id in
+ * data-server-id. HomePort and Organizr set a `jellyfin_credentials` cookie on the parent domain
+ * (e.g. .example.com) when you sign in, but Jellyfin web reads its session from localStorage, which
+ * is per-origin. This copies the cookie into Jellyfin's localStorage so jellyfin.example.com picks
+ * up the session that homepage.example.com created.
  *
  * Load it as a plain (non-deferred) script at the top of <head> so it runs before the
  * Jellyfin bundles. If it runs later, it reloads the page once to apply the session.
@@ -15,9 +15,13 @@
 (function () {
 	'use strict';
 	var CREDENTIALS_KEY = 'jellyfin_credentials';
+	// What the bridge last handed over: {"token": ..., "address": ...}. Versions before 1.1.0.0 stored the bare token.
 	var MARKER_KEY = 'organizr_sso_token';
 	var RELOAD_FLAG = 'organizr_sso_reloaded';
 	var REAPPLY_FLAG = 'organizr_sso_reapplied';
+
+	var script = document.currentScript || document.querySelector('script[data-server-id]');
+	var serverId = script ? script.getAttribute('data-server-id') : null;
 
 	function readCookie(name) {
 		var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
@@ -39,6 +43,36 @@
 		}
 	}
 
+	function readMarker() {
+		var value = localStorage.getItem(MARKER_KEY);
+		if (!value) {
+			return null;
+		}
+		if (value.charAt(0) === '{') {
+			var marker = readJson(value);
+			if (marker && typeof marker.token === 'string') {
+				return { token: marker.token, address: typeof marker.address === 'string' ? marker.address : null };
+			}
+		}
+		return { token: value, address: null };
+	}
+
+	function sameText(a, b) {
+		return typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+	}
+
+	function sameId(a, b) {
+		return typeof a === 'string' && typeof b === 'string'
+			&& a.replace(/-/g, '').toLowerCase() === b.replace(/-/g, '').toLowerCase();
+	}
+
+	// The address Jellyfin web gives this server: the page URL up to the last "/web", so it includes a base URL.
+	function serverAddress() {
+		var href = window.location.href;
+		var index = href.toLowerCase().lastIndexOf('/web');
+		return index !== -1 ? href.substring(0, index) : window.location.origin;
+	}
+
 	function appStarted() {
 		return typeof window.ApiClient !== 'undefined' || document.readyState === 'complete';
 	}
@@ -53,15 +87,15 @@
 	try {
 		var stored = readJson(localStorage.getItem(CREDENTIALS_KEY)) || {};
 		var servers = Array.isArray(stored.Servers) ? stored.Servers : [];
-		var handedOver = localStorage.getItem(MARKER_KEY);
+		var marker = readMarker();
 		var cookie = readJson(readCookie(CREDENTIALS_KEY));
 		var incoming = cookie && Array.isArray(cookie.Servers) ? cookie.Servers[0] : null;
 
 		if (!incoming || !incoming.AccessToken) {
 			// Signed out of the portal: drop the session it handed over, keep manual Jellyfin logins.
-			if (handedOver) {
+			if (marker) {
 				servers.forEach(function (server) {
-					if (server.AccessToken === handedOver) {
+					if (server.AccessToken === marker.token) {
 						delete server.AccessToken;
 						delete server.UserId;
 					}
@@ -73,43 +107,53 @@
 			return;
 		}
 
+		// The cookie is shared by every Jellyfin under the cookie domain; only take the session made for this one.
+		if (!sameId(incoming.Id, serverId)) {
+			return;
+		}
+
+		var address = serverAddress();
+		// The entry Jellyfin web will use: it matches stored servers by address, ignoring case.
 		var target = null;
 		servers.forEach(function (server) {
-			if (server.Id === incoming.Id) {
+			if (!target && (sameText(server.ManualAddress, address)
+				|| sameText(server.LocalAddress, address)
+				|| sameText(server.RemoteAddress, address))) {
 				target = server;
 			}
 		});
 
-		// Already applied; respect any manual sign-out or account switch since then. Storage can't tell a
-		// manual sign-out from Jellyfin web dropping the token because the stored address isn't the host
-		// this page is on (an older bridge saved the portal's Jellyfin URL, and Jellyfin may be opened
-		// under another name, e.g. through a gate). So re-apply once per tab when this server has no
-		// token and points somewhere else, and point it at this host.
-		var reapply = false;
-		if (handedOver === incoming.AccessToken) {
-			reapply = target !== null
-				&& !target.AccessToken
-				&& target.ManualAddress !== window.location.origin
-				&& sessionStorage.getItem(REAPPLY_FLAG) !== incoming.AccessToken;
-			if (!reapply) {
+		if (marker && marker.token === incoming.AccessToken) {
+			// Handed over to this address before: respect any manual sign-out or account switch since then.
+			if (sameText(marker.address, address)) {
+				return;
+			}
+			// A bare-token marker comes from a bridge before 1.1.0.0, which stored the portal's Jellyfin URL. Under
+			// another address Jellyfin web didn't find that entry and replaced the list with one for this address
+			// and no token, so the session never arrived. The same goes for a marker written under another base
+			// URL. Apply it once more per tab, unless this address already has a session.
+			if (target && target.AccessToken === incoming.AccessToken) {
+				// The earlier hand-off worked here; just record the address.
+				localStorage.setItem(MARKER_KEY, JSON.stringify({ token: incoming.AccessToken, address: address }));
+				return;
+			}
+			if ((target && target.AccessToken) || sessionStorage.getItem(REAPPLY_FLAG) === incoming.AccessToken) {
 				return;
 			}
 			sessionStorage.setItem(REAPPLY_FLAG, incoming.AccessToken);
 		}
 
 		if (!target) {
-			// The credentials belong to this server (matched by Id), and the browser reached it here, so
-			// use this origin rather than the portal's configured Jellyfin URL, which may be another host.
-			target = { Id: incoming.Id, ManualAddress: window.location.origin };
+			target = { Id: incoming.Id, ManualAddress: address };
 			servers.unshift(target);
 		}
+		target.Id = incoming.Id;
 		target.AccessToken = incoming.AccessToken;
 		target.UserId = incoming.UserId;
-		target.ManualAddress = reapply ? window.location.origin : (target.ManualAddress || window.location.origin);
 		target.DateLastAccessed = Date.now();
 		stored.Servers = servers;
 		localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(stored));
-		localStorage.setItem(MARKER_KEY, incoming.AccessToken);
+		localStorage.setItem(MARKER_KEY, JSON.stringify({ token: incoming.AccessToken, address: address }));
 		reloadOnce();
 	} catch (e) {
 		if (window.console) {

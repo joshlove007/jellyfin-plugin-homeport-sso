@@ -1,8 +1,10 @@
 using System;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
+using MediaBrowser.Controller;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -15,21 +17,24 @@ namespace Jellyfin.Plugin.OrganizrSso;
 public class BridgeMiddleware
 {
     private const string ScriptName = "organizr-sso-bridge.js";
-    private const string ScriptTag = "<script src=\"" + ScriptName + "\"></script>";
+    private const string ScriptSource = "src=\"" + ScriptName + "\"";
 
     private static readonly Lazy<byte[]> _script = new(LoadScript);
 
     private readonly RequestDelegate _next;
+    private readonly IServerApplicationHost _host;
     private readonly ILogger<BridgeMiddleware> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BridgeMiddleware"/> class.
     /// </summary>
     /// <param name="next">The next middleware.</param>
+    /// <param name="host">The server, for its Id.</param>
     /// <param name="logger">The logger.</param>
-    public BridgeMiddleware(RequestDelegate next, ILogger<BridgeMiddleware> logger)
+    public BridgeMiddleware(RequestDelegate next, IServerApplicationHost host, ILogger<BridgeMiddleware> logger)
     {
         _next = next;
+        _host = host;
         _logger = logger;
     }
 
@@ -89,7 +94,7 @@ public class BridgeMiddleware
             && string.IsNullOrEmpty(context.Response.Headers.ContentEncoding))
         {
             var html = Encoding.UTF8.GetString(bytes);
-            var injected = Inject(html);
+            var injected = Inject(html, _host.SystemId);
             if (injected is null)
             {
                 _logger.LogWarning("HomePort SSO: could not find <head> in the web client page, serving it unchanged");
@@ -111,20 +116,23 @@ public class BridgeMiddleware
     }
 
     /// <summary>
-    /// Adds the bridge script tag right after the opening head tag.
+    /// Adds the bridge script tag right after the opening head tag. The tag carries this server's Id, so the
+    /// script only applies a session that was made for this server.
     /// </summary>
     /// <param name="html">The page.</param>
+    /// <param name="serverId">This server's Id, as /System/Info/Public reports it.</param>
     /// <returns>The page with the script tag, or null when there's no head tag.</returns>
-    public static string? Inject(string html)
+    public static string? Inject(string html, string serverId)
     {
-        if (html.Contains(ScriptTag, StringComparison.Ordinal))
+        if (html.Contains(ScriptSource, StringComparison.Ordinal))
         {
             return html;
         }
 
         var start = html.IndexOf("<head", StringComparison.OrdinalIgnoreCase);
         var end = start < 0 ? -1 : html.IndexOf('>', start);
-        return end < 0 ? null : html.Insert(end + 1, ScriptTag);
+        var tag = "<script " + ScriptSource + " data-server-id=\"" + WebUtility.HtmlEncode(serverId) + "\"></script>";
+        return end < 0 ? null : html.Insert(end + 1, tag);
     }
 
     private static bool IsIndexPage(string path)
