@@ -124,8 +124,15 @@
 		}
 
 		var address = serverAddress();
-		// The entry Jellyfin web will use: it matches stored servers by address, ignoring case.
+		// Jellyfin web finds this server's stored entry by Id when it reconnects to known servers, and by address
+		// (ignoring case) when it starts on this page. Hand over to the entry with this server's Id, else the one for
+		// this address, and point its addresses here so whichever one Jellyfin web uses reaches this host.
 		var target = null;
+		servers.forEach(function (server) {
+			if (!target && sameId(server.Id, serverId)) {
+				target = server;
+			}
+		});
 		servers.forEach(function (server) {
 			if (!target && (sameText(server.ManualAddress, address)
 				|| sameText(server.LocalAddress, address)
@@ -142,23 +149,27 @@
 			// A bare-token marker comes from a bridge before 1.1.0.0, which stored the portal's Jellyfin URL. Under
 			// another address Jellyfin web didn't find that entry and replaced the list with one for this address
 			// and no token, so the session never arrived. The same goes for a marker written under another base
-			// URL. Apply it once more per tab, unless this address already has a session.
-			if (target && target.AccessToken === incoming.AccessToken) {
-				// The earlier hand-off worked here; just record the address.
-				localStorage.setItem(MARKER_KEY, JSON.stringify({ token: incoming.AccessToken, address: address }));
-				return;
+			// URL. Apply it once more per tab, unless the server has another session by now. When the earlier
+			// hand-off is still in place, applying it again only records this address.
+			if (!target || target.AccessToken !== incoming.AccessToken) {
+				if ((target && target.AccessToken) || sessionStorage.getItem(REAPPLY_FLAG) === incoming.AccessToken) {
+					return;
+				}
+				sessionStorage.setItem(REAPPLY_FLAG, incoming.AccessToken);
 			}
-			if ((target && target.AccessToken) || sessionStorage.getItem(REAPPLY_FLAG) === incoming.AccessToken) {
-				return;
-			}
-			sessionStorage.setItem(REAPPLY_FLAG, incoming.AccessToken);
 		}
 
-		if (!target) {
-			target = { Id: incoming.Id, ManualAddress: address };
-			servers.unshift(target);
-		}
+		// One entry for this server, first in the list: Jellyfin web takes the first entry that matches the address,
+		// and other entries with this Id (such as one an older bridge left at the portal's Jellyfin URL) would point
+		// it at another host.
+		target = target || {};
+		servers = servers.filter(function (server) {
+			return server !== target && !sameId(server.Id, serverId);
+		});
+		servers.unshift(target);
 		target.Id = incoming.Id;
+		target.ManualAddress = address;
+		target.LocalAddress = address;
 		target.AccessToken = incoming.AccessToken;
 		target.UserId = incoming.UserId;
 		target.DateLastAccessed = Date.now();
