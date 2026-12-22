@@ -126,7 +126,9 @@
 		var address = serverAddress();
 		// Jellyfin web finds this server's stored entry by Id when it reconnects to known servers, and by address
 		// (ignoring case) when it starts on this page. Hand over to the entry with this server's Id, else the one for
-		// this address, and point its addresses here so whichever one Jellyfin web uses reaches this host.
+		// this address, and point all of its addresses here so whichever one Jellyfin web uses reaches this host.
+		// The address comes from the page, never from the server: behind a reverse proxy Jellyfin sees the proxy's IP,
+		// so the LocalAddress it reports (which Jellyfin web saves over ours) is often an internal one.
 		var target = null;
 		servers.forEach(function (server) {
 			if (!target && sameId(server.Id, serverId)) {
@@ -170,6 +172,7 @@
 		target.Id = incoming.Id;
 		target.ManualAddress = address;
 		target.LocalAddress = address;
+		target.RemoteAddress = address;
 		target.AccessToken = incoming.AccessToken;
 		target.UserId = incoming.UserId;
 		target.DateLastAccessed = Date.now();
