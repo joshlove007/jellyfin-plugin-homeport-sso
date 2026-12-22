@@ -1,14 +1,16 @@
 /*
- * Organizr -> Jellyfin SSO bridge.
+ * HomePort (or Organizr) -> Jellyfin SSO bridge.
  *
- * Load this in Jellyfin's web client (see contrib/jellyfin/README.md). Organizr sets a
- * `jellyfin_credentials` cookie on the parent domain (e.g. .example.com) when you sign in,
+ * The plugin serves this script and adds it to Jellyfin web's index.html. HomePort and Organizr
+ * set a `jellyfin_credentials` cookie on the parent domain (e.g. .example.com) when you sign in,
  * but Jellyfin web reads its session from localStorage, which is per-origin. This copies
  * the cookie into Jellyfin's localStorage so jellyfin.example.com picks up the session
  * that homepage.example.com created.
  *
  * Load it as a plain (non-deferred) script at the top of <head> so it runs before the
  * Jellyfin bundles. If it runs later, it reloads the page once to apply the session.
+ *
+ * The storage keys below keep their original organizr_ names so existing sessions carry over.
  */
 (function () {
 	'use strict';
@@ -55,7 +57,7 @@
 		var incoming = cookie && Array.isArray(cookie.Servers) ? cookie.Servers[0] : null;
 
 		if (!incoming || !incoming.AccessToken) {
-			// Signed out of Organizr: drop the session it handed over, keep manual Jellyfin logins.
+			// Signed out of the portal: drop the session it handed over, keep manual Jellyfin logins.
 			if (handedOver) {
 				servers.forEach(function (server) {
 					if (server.AccessToken === handedOver) {
@@ -95,7 +97,7 @@
 		reloadOnce();
 	} catch (e) {
 		if (window.console) {
-			console.warn('Organizr SSO bridge:', e);
+			console.warn('HomePort SSO bridge:', e);
 		}
 	}
 })();

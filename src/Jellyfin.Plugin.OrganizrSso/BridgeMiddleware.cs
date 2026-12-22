@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.OrganizrSso;
 
 /// <summary>
-/// Serves the Organizr SSO bridge script and adds it to the top of the web client's index.html.
+/// Serves the HomePort SSO bridge script and adds it to the top of the web client's index.html.
 /// Nothing is written to disk, so it works with read-only web folders and survives upgrades.
 /// </summary>
 public class BridgeMiddleware
@@ -92,7 +92,7 @@ public class BridgeMiddleware
             var injected = Inject(html);
             if (injected is null)
             {
-                _logger.LogWarning("Organizr SSO: could not find <head> in the web client page, serving it unchanged");
+                _logger.LogWarning("HomePort SSO: could not find <head> in the web client page, serving it unchanged");
             }
             else
             {

@@ -2,16 +2,16 @@
 
 ## Supported versions
 
-Only the latest release of Organizr SSO gets security fixes. If you're on an older version, update to the [latest release](https://github.com/joshlove007/jellyfin-plugin-organizr-sso/releases/latest) before reporting a problem.
+Only the latest release of HomePort SSO (formerly Organizr SSO) gets security fixes. If you're on an older version, update to the [latest release](https://github.com/joshlove007/jellyfin-plugin-homeport-sso/releases/latest) before reporting a problem.
 
 ## Reporting a vulnerability
 
 Please don't open a public issue for security problems. Report them privately through GitHub's private vulnerability reporting instead:
 
-https://github.com/joshlove007/jellyfin-plugin-organizr-sso/security/advisories/new
+https://github.com/joshlove007/jellyfin-plugin-homeport-sso/security/advisories/new
 
-Include the Jellyfin version, the plugin version, and steps to reproduce if you can. I'll follow up in the advisory.
+Include the Jellyfin version, the plugin version, which portal you use (HomePort or Organizr), and steps to reproduce if you can. I'll follow up in the advisory.
 
-## Related project
+## Related projects
 
-This plugin pairs with [joshlove007/Organizr](https://github.com/joshlove007/Organizr), which sets the `jellyfin_credentials` cookie the plugin reads. If the problem is in how Organizr creates or shares that session, report it to the Organizr repository the same way.
+This plugin reads the `jellyfin_credentials` cookie that [joshlove007/HomePort](https://github.com/joshlove007/HomePort) or [joshlove007/Organizr](https://github.com/joshlove007/Organizr) sets. If the problem is in how the portal creates or shares that session, report it to that portal's repository the same way.
