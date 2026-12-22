@@ -17,6 +17,7 @@
 	var CREDENTIALS_KEY = 'jellyfin_credentials';
 	var MARKER_KEY = 'organizr_sso_token';
 	var RELOAD_FLAG = 'organizr_sso_reloaded';
+	var REAPPLY_FLAG = 'organizr_sso_reapplied';
 
 	function readCookie(name) {
 		var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
@@ -72,24 +73,39 @@
 			return;
 		}
 
-		// Already applied; respect any manual sign-out or account switch since then.
-		if (handedOver === incoming.AccessToken) {
-			return;
-		}
-
 		var target = null;
 		servers.forEach(function (server) {
 			if (server.Id === incoming.Id) {
 				target = server;
 			}
 		});
+
+		// Already applied; respect any manual sign-out or account switch since then. Storage can't tell a
+		// manual sign-out from Jellyfin web dropping the token because the stored address isn't the host
+		// this page is on (an older bridge saved the portal's Jellyfin URL, and Jellyfin may be opened
+		// under another name, e.g. through a gate). So re-apply once per tab when this server has no
+		// token and points somewhere else, and point it at this host.
+		var reapply = false;
+		if (handedOver === incoming.AccessToken) {
+			reapply = target !== null
+				&& !target.AccessToken
+				&& target.ManualAddress !== window.location.origin
+				&& sessionStorage.getItem(REAPPLY_FLAG) !== incoming.AccessToken;
+			if (!reapply) {
+				return;
+			}
+			sessionStorage.setItem(REAPPLY_FLAG, incoming.AccessToken);
+		}
+
 		if (!target) {
-			target = { Id: incoming.Id };
+			// The credentials belong to this server (matched by Id), and the browser reached it here, so
+			// use this origin rather than the portal's configured Jellyfin URL, which may be another host.
+			target = { Id: incoming.Id, ManualAddress: window.location.origin };
 			servers.unshift(target);
 		}
 		target.AccessToken = incoming.AccessToken;
 		target.UserId = incoming.UserId;
-		target.ManualAddress = target.ManualAddress || incoming.ManualAddress || window.location.origin;
+		target.ManualAddress = reapply ? window.location.origin : (target.ManualAddress || window.location.origin);
 		target.DateLastAccessed = Date.now();
 		stored.Servers = servers;
 		localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(stored));
