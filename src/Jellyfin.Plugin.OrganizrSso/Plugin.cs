@@ -7,8 +7,8 @@ using MediaBrowser.Model.Serialization;
 namespace Jellyfin.Plugin.OrganizrSso;
 
 /// <summary>
-/// Signs Jellyfin web in with the session Organizr created, so Jellyfin can live on its own
-/// subdomain next to Organizr.
+/// Signs Jellyfin web in with the session HomePort (or Organizr) created, so Jellyfin can live on its
+/// own subdomain next to the portal.
 /// </summary>
 public class Plugin : BasePlugin<BasePluginConfiguration>
 {
@@ -23,11 +23,11 @@ public class Plugin : BasePlugin<BasePluginConfiguration>
     }
 
     /// <inheritdoc />
-    public override string Name => "Organizr SSO";
+    public override string Name => "HomePort SSO";
 
     /// <inheritdoc />
     public override Guid Id => Guid.Parse("00f007bb-3e0e-4c7b-a3b1-b7f1dd19e0c0");
 
     /// <inheritdoc />
-    public override string Description => "Signs Jellyfin web in with the session Organizr created, including when Jellyfin is on a different subdomain.";
+    public override string Description => "Signs Jellyfin web in with the session HomePort created, including when Jellyfin is on a different subdomain. Also works with Organizr.";
 }
